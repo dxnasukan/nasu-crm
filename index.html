@@ -2047,7 +2047,7 @@ async function selectProspect(id) {
         </div>
         <div class="info-row">
           <div class="info-cell-label">案件種別</div>
-          <div class="info-cell-value">${(p.prospect_categories || []).length ? esc(p.prospect_categories.map(c => c.category).join('・')) : '<span style="color:var(--text-faint)">未選択</span>'}</div>
+          <div class="info-cell-value">${(p.prospect_categories || []).length ? esc([...new Set(p.prospect_categories.map(c => c.category))].join('・')) : '<span style="color:var(--text-faint)">未選択</span>'}</div>
         </div>
         <div class="info-row">
           <div class="info-cell-label">重要度</div>
@@ -2275,13 +2275,25 @@ async function saveProspect() {
     // 案件種別をprospect_categoriesに保存
     const categoryVal = document.getElementById('prospect-category').value;
     const prospectId = editId || (inserted?.id || null);
+    // 同じ種別が二重に入らないようにする：
+    // ・今の種別と同じなら何もしない
+    // ・削除が権限（RLS）で効かなかった場合（エラーにならず0件になる）、同じ種別を追加しない
     if (prospectId) {
-      const { error: delCatError } = await db.from('prospect_categories').delete().eq('prospect_id', prospectId);
-      if (delCatError) {
-        console.error('種別の削除に失敗しました:', delCatError);
-        showAlert('prospect-modal-alert', '種別の更新中にエラーが発生しました（権限を確認してください）: ' + delCatError.message, 'error');
-      } else if (categoryVal) {
-        await db.from('prospect_categories').insert({ prospect_id: prospectId, category: categoryVal });
+      const { data: curRows } = await db.from('prospect_categories').select('category').eq('prospect_id', prospectId);
+      const cur = (curRows || []).map(r => r.category);
+      const unchanged = categoryVal ? (cur.length === 1 && cur[0] === categoryVal) : cur.length === 0;
+      if (!unchanged) {
+        const { data: delRows, error: delCatError } = await db.from('prospect_categories').delete().eq('prospect_id', prospectId).select('category');
+        if (delCatError) {
+          console.error('種別の削除に失敗しました:', delCatError);
+          showAlert('prospect-modal-alert', '種別の更新中にエラーが発生しました（権限を確認してください）: ' + delCatError.message, 'error');
+        } else {
+          const notDeleted = (delRows || []).length < cur.length;
+          if (notDeleted) console.warn('種別の削除が権限で行われませんでした:', prospectId);
+          if (categoryVal && !(notDeleted && cur.includes(categoryVal))) {
+            await db.from('prospect_categories').insert({ prospect_id: prospectId, category: categoryVal });
+          }
+        }
       }
     }
 

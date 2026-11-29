@@ -824,11 +824,11 @@
     <div id="page-prospects" class="page">
       <div class="card">
         <div class="card-header">
-          <span class="card-title">案件一覧</span>
+          <span class="card-title">案件一覧 <span id="prospect-count" style="font-size:12px;font-weight:normal;color:var(--text-muted);margin-left:6px"></span></span>
           <div class="toolbar">
             <div class="search-wrap">
               <span class="search-icon">🔍</span>
-              <input type="text" class="form-control search-input" id="prospect-search" placeholder="案件名・会社名・案件番号で検索..." oninput="filterProspects()">
+              <input type="text" class="form-control search-input" id="prospect-search" placeholder="案件名・会社名・案件番号・担当者・起票者で検索..." oninput="filterProspects()">
             </div>
             <button class="btn btn-secondary" id="prospect-mine-btn" onclick="toggleMyProspects()" style="white-space:nowrap">自分の担当</button>
             <button class="btn btn-secondary" id="prospect-mysection-btn" onclick="toggleMySection()" style="white-space:nowrap">自分の課</button>
@@ -838,6 +838,7 @@
               <option value="福島支店">福島支店</option>
               <option value="埼玉支店">埼玉支店</option>
               <option value="つくば出張所">つくば出張所</option>
+              <option value="西部">西部</option>
               <option value="__none__">本支店 未設定</option>
             </select>
             <select class="form-control" id="prospect-section-filter" onchange="filterProspects()" style="width:auto;max-width:190px"><option value="">部・課（全て）</option></select>
@@ -993,6 +994,7 @@
                 <option value="福島支店">福島支店</option>
                 <option value="埼玉支店">埼玉支店</option>
                 <option value="つくば出張所">つくば出張所</option>
+                <option value="西部">西部</option>
                 <option value="__none__">未設定</option>
               </select>
             </div>
@@ -1245,6 +1247,7 @@
               <option value="福島支店">福島支店</option>
               <option value="埼玉支店">埼玉支店</option>
               <option value="つくば出張所">つくば出張所</option>
+              <option value="西部">西部</option>
             </select>
           </div>
         </div>
@@ -1401,9 +1404,9 @@
         <dl>
           <dt>案件番号</dt>
           <dd>
-            登録すると、システムが自動で付けます（例：AK-0067）。入力はしません。<br>
-            この案件の見積を出すたびに、<strong>販売管理の見積のメモ欄に、この番号を書いてください</strong>（何度出しても同じ番号）。<br>
-            見積から案件を探すときは、案件一覧の検索欄に番号を入れてください（「AK-0012」でも「12」でも探せます）。
+            登録すると、システムが自動で付けます（例：NK-0067）。入力はしません。<br>
+            この案件の見積を出すたびに、<strong>販売管理の見積の申請コメント欄に、この番号を書いてください</strong>（何度出しても同じ番号）。<br>
+            見積から案件を探すときは、案件一覧の検索欄に番号を入れてください（「NK-0012」でも「12」でも探せます）。
           </dd>
           <dt>案件名</dt>
           <dd>
@@ -1417,7 +1420,7 @@
           </dd>
           <dt>本支店区分</dt>
           <dd>
-            案件を受け持つ本支店（本社／福島支店／埼玉支店／つくば出張所）を<strong>必ず選んでください</strong>。<br>
+            案件を受け持つ本支店（本社／福島支店／埼玉支店／つくば出張所／西部）を<strong>必ず選んでください</strong>。<br>
             案件担当の所属ではなく、<strong>得意先の拠点や現場がどのエリアにあるか</strong>で決めます（エリアは下の表）。現場が複数ある客先は、主要な現場の所在地で考えます。<br>
             拠点と現場のエリアが違う場合は、管理職が総合的に判断します。管理職でない人は、その場合だけ、登録の前に課長に聞いてください。
           </dd>
@@ -1488,6 +1491,8 @@
           <dd>茨城県（古河市・五霞町を除く）・千葉県</dd>
           <dt>本社</dt>
           <dd>上記以外のすべて</dd>
+          <dt>西部</dt>
+          <dd>株式会社西部（グループ会社）として取り扱う業務。エリアでは決めません</dd>
         </dl>
         <div class="guide-note">
           例：客先が埼玉県の支社で、現場が栃木県大田原市の工場の場合。拠点を優先すれば埼玉支店、現場を優先すれば本社になります。実際に動くのが本社のメンバーであることなどを考え、本社としました。
@@ -1534,11 +1539,11 @@ const STATUS_LABELS = {
 // ステータス 4（設計・積算中）・6（交渉）は廃止したが、過去の履歴の表示用に STATUS_LABELS には残す。
 // 選択肢の番号は 1〜7 に振り直して表示している（DB の値 1,2,3,5,7,8,9 は変えない。案件登録の選択肢を参照）
 // 案件番号の頭に付ける文字（DB には数字だけを持つ。変えるときはここだけ直す）
-const PROSPECT_NO_PREFIX = 'AK-';
+const PROSPECT_NO_PREFIX = 'NK-';
 function formatProspectNo(p) {
   return p?.prospect_no ? PROSPECT_NO_PREFIX + String(p.prospect_no).padStart(4, '0') : '';
 }
-// 検索語が案件番号に当たるか（「AK-0012」「ak-12」「12」「0012」のどれでも当たる）
+// 検索語が案件番号に当たるか（「NK-0012」「nk-12」「12」「0012」のどれでも当たる）
 function matchProspectNo(p, q) {
   if (!p?.prospect_no || !q) return false;
   const digits = q.replace(new RegExp('^' + PROSPECT_NO_PREFIX.replace(/[-]/g, '\\-'), 'i'), '').trim();
@@ -1951,7 +1956,9 @@ function renderProspects() {
   setToggleBtn('prospect-mysection-btn', !!myKey && sectionKey === myKey);
 
   let filtered = prospects.filter(p => {
-    const matchSearch = p.title.toLowerCase().includes(search) || (p.companies?.name || '').toLowerCase().includes(search) || matchProspectNo(p, search);
+    const creatorName = (users.find(u => u.id === p.created_by) || {}).name || '';
+    const matchSearch = p.title.toLowerCase().includes(search) || (p.companies?.name || '').toLowerCase().includes(search) || matchProspectNo(p, search)
+      || (p.users?.name || '').toLowerCase().includes(search) || creatorName.toLowerCase().includes(search);
     const matchStatus = !status || p.status == status;
     const matchMine = !showMyProspects || p.assigned_to === currentUser?.id;
     const matchUnassigned = !showUnassignedProspects || !p.assigned_to;
@@ -1959,6 +1966,10 @@ function renderProspects() {
     const matchBranch = matchBranchFilter(branchSel, p);
     return matchSearch && matchStatus && matchMine && matchUnassigned && matchSection && matchBranch;
   });
+
+  // 件数：絞り込み中は「該当 / 全体」、絞り込みなしは全体の件数
+  const countEl = document.getElementById('prospect-count');
+  if (countEl) countEl.textContent = filtered.length === prospects.length ? `${prospects.length}件` : `${filtered.length}件 / 全${prospects.length}件`;
 
   const list = document.getElementById('prospect-list');
   if (filtered.length === 0) {

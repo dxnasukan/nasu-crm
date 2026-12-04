@@ -343,6 +343,21 @@
   .pane-list th, .pane-list td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pane-detail { flex: 1; min-width: 0; overflow-y: auto; max-height: 600px; }
 
+  /* 案件：詳細を広く表示（PCのみ）。一覧を隠して、詳細を画面の幅いっぱいに出す */
+  .detail-header-with-btn { position: relative; padding-right: 130px; }
+  .wide-toggle-btn { position: absolute; top: 16px; right: 16px; white-space: nowrap; }
+  .two-pane.wide .pane-list { display: none; }
+  .two-pane.wide .pane-detail { max-height: none; }
+
+  /* 案件一覧の見出し：タイトル → 絞り込み → 新規登録 の順に1行で並べる */
+  .prospect-card-header .card-title { order: 1; }
+  .prospect-card-header .prospect-toolbar { order: 2; }
+  .prospect-card-header .prospect-new-btn { order: 3; white-space: nowrap; }
+  .prospect-toolbar .search-wrap { min-width: 140px; }
+  .prospect-toolbar select.form-control { font-size: 12px; padding: 6px 6px; }
+  .prospect-card-header { gap: 10px; }
+  .prospect-toolbar { gap: 6px; }
+
   .form-hint { font-size: 11px; color: var(--text-muted); margin-top: 4px; line-height: 1.5; }
 
   /* Empty state */
@@ -491,6 +506,25 @@
     .card-header { padding: 12px; flex-wrap: wrap; gap: 8px; }
     .toolbar { width: 100%; }
     .search-wrap { min-width: unset; width: 100%; }
+
+    /* ヘッダー：1行目にタイトルとボタン、2行目に画面の切り替え */
+    .header { flex-wrap: wrap; height: auto; padding: 6px 12px; row-gap: 2px; }
+    .header-title { order: 1; white-space: nowrap; }
+    .header-user { order: 2; gap: 6px; }
+    .header-user-name { display: none; }
+    .header-nav { order: 3; width: 100%; }
+    .nav-btn, .logout-btn { white-space: nowrap; }
+
+    /* 案件一覧の見出し：1行目にタイトルと新規登録、その下に検索、絞り込みは2列 */
+    .prospect-card-header .prospect-new-btn { order: 2; margin-left: auto; }
+    .prospect-card-header .prospect-toolbar { order: 3; flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .prospect-toolbar .search-wrap { grid-column: 1 / -1; min-width: unset; }
+    .prospect-toolbar select { width: 100% !important; max-width: none !important; min-width: 0; }
+
+    /* 広く表示はスマホでは不要（もともと詳細が全幅） */
+    .wide-toggle-btn { display: none; }
+    .detail-header-with-btn { padding-right: 20px; }
+    .two-pane.wide .pane-list:not(.sp-hidden) { display: block; }
 
     /* テーブルはスクロール */
     .table-wrap { overflow-x: auto; }
@@ -823,15 +857,20 @@
     <!-- ===== 案件ページ ===== -->
     <div id="page-prospects" class="page">
       <div class="card">
-        <div class="card-header">
+        <div class="card-header prospect-card-header">
           <span class="card-title">案件一覧 <span id="prospect-count" style="font-size:12px;font-weight:normal;color:var(--text-muted);margin-left:6px"></span></span>
-          <div class="toolbar">
+          <button class="btn btn-primary prospect-new-btn" onclick="openProspectModal()">＋ 新規登録</button>
+          <div class="toolbar prospect-toolbar">
             <div class="search-wrap">
               <span class="search-icon">🔍</span>
-              <input type="text" class="form-control search-input" id="prospect-search" placeholder="案件名・会社名・案件番号・担当者・起票者で検索..." oninput="filterProspects()">
+              <input type="text" class="form-control search-input" id="prospect-search" placeholder="案件名・会社名・番号・担当者で検索" title="案件名・会社名・案件番号・担当者・起票者で検索できます" oninput="filterProspects()">
             </div>
-            <button class="btn btn-secondary" id="prospect-mine-btn" onclick="toggleMyProspects()" style="white-space:nowrap">自分の担当</button>
-            <button class="btn btn-secondary" id="prospect-mysection-btn" onclick="toggleMySection()" style="white-space:nowrap">自分の課</button>
+            <!-- 「自分の担当」「担当未設定」はどちらか一方なので、1つの選択欄にまとめた -->
+            <select class="form-control" id="prospect-assignee-filter" onchange="setProspectAssigneeFilter(this.value)" style="width:auto">
+              <option value="">担当（全て）</option>
+              <option value="mine">自分の担当</option>
+              <option value="unassigned">担当未設定</option>
+            </select>
             <select class="form-control" id="prospect-branch-filter" onchange="filterProspects()" style="width:auto">
               <option value="">本支店（全て）</option>
               <option value="本社">本社</option>
@@ -842,7 +881,6 @@
               <option value="__none__">本支店 未設定</option>
             </select>
             <select class="form-control" id="prospect-section-filter" onchange="filterProspects()" style="width:auto;max-width:190px"><option value="">部・課（全て）</option></select>
-            <button class="btn btn-secondary" id="prospect-unassigned-btn" onclick="toggleUnassignedProspects()" style="white-space:nowrap">担当未設定</button>
             <select class="form-control" id="prospect-status-filter" onchange="filterProspects()" style="width:auto">
               <option value="">ステータス（全て）</option>
               <option value="1">情報収集中</option>
@@ -853,10 +891,9 @@
               <option value="8">失注</option>
               <option value="9">対象外</option>
             </select>
-            <button class="btn btn-primary" onclick="openProspectModal()">＋ 新規登録</button>
           </div>
         </div>
-        <div class="two-pane">
+        <div class="two-pane" id="prospect-two-pane">
           <div class="pane-list" id="prospect-list">
             <div class="loading">読み込み中...</div>
           </div>
@@ -1862,7 +1899,11 @@ async function loadProspects() {
   renderProspects();
 }
 
-function filterProspects() { renderProspects(); }
+function filterProspects() {
+  // 広く表示の最中に検索・絞り込みをしたら、結果が見えるよう一覧を出す
+  if (typeof prospectWide !== 'undefined' && prospectWide) { toggleProspectWide(); return; }
+  renderProspects();
+}
 
 // ===== 案件一覧：課の絞り込み =====
 // 選択肢は「部＋課」の組み合わせ。案件の担当者の所属から作る（自分の課は、案件がなくても必ず選べるようにする）
@@ -1909,14 +1950,13 @@ function updateProspectSectionFilter() {
   if (!sel) return;
   const opts = deptSectionOptions([...prospects.map(p => p.users), currentUserProfile]);
   const prev = sel.value;
-  sel.innerHTML = '<option value="">部・課（全て）</option>' + opts.map(o => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('');
-  if (opts.some(o => o.key === prev)) sel.value = prev;
-  const btn = document.getElementById('prospect-mysection-btn');
-  if (btn) {
-    const me = currentUserProfile;
-    btn.style.display = myProspectSectionKey() ? '' : 'none';
-    btn.textContent = (me?.department && !me?.section) ? '自分の部' : '自分の課'; // 部長など課のない人は「自分の部」
-  }
+  // 「自分の課」はボタンをやめて、この選択欄の先頭に置く（部長など課のない人は「自分の部」）
+  const myKey = myProspectSectionKey();
+  const me = currentUserProfile;
+  const mineOpt = myKey ? `<option value="${esc(myKey)}">★ ${(me?.department && !me?.section) ? '自分の部' : '自分の課'}</option>` : '';
+  sel.innerHTML = '<option value="">部・課（全て）</option>' + mineOpt
+    + opts.map(o => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('');
+  if (prev === myKey || opts.some(o => o.key === prev)) sel.value = prev;
 }
 
 function myProspectSectionKey() {
@@ -1942,8 +1982,7 @@ function clearProspectFilters() {
   document.getElementById('prospect-branch-filter').value = '';
   showMyProspects = false;
   showUnassignedProspects = false;
-  setToggleBtn('prospect-mine-btn', false);
-  setToggleBtn('prospect-unassigned-btn', false);
+  document.getElementById('prospect-assignee-filter').value = '';
   renderProspects();
 }
 
@@ -1952,8 +1991,6 @@ function renderProspects() {
   const status = document.getElementById('prospect-status-filter').value;
   const sectionKey = document.getElementById('prospect-section-filter')?.value || '';
   const branchSel = document.getElementById('prospect-branch-filter')?.value || '';
-  const myKey = myProspectSectionKey();
-  setToggleBtn('prospect-mysection-btn', !!myKey && sectionKey === myKey);
 
   let filtered = prospects.filter(p => {
     const creatorName = (users.find(u => u.id === p.created_by) || {}).name || '';
@@ -2026,7 +2063,8 @@ async function selectProspect(id) {
   const detail = document.getElementById('prospect-detail');
   detail.innerHTML = `
     <button class="sp-back-btn" onclick="spBack('prospects')">← 一覧に戻る</button>
-    <div class="detail-header">
+    <div class="detail-header detail-header-with-btn">
+      <button class="btn btn-secondary btn-sm wide-toggle-btn" onclick="toggleProspectWide()" title="${prospectWide ? '案件一覧を横に表示します' : '案件一覧を隠して、この案件を広く表示します'}">${prospectWide ? '☰ 一覧を表示' : '⤢ 広く表示'}</button>
       ${p.prospect_no ? `<div class="prospect-no" style="font-size:12px">${esc(formatProspectNo(p))}</div>` : ''}
       <div class="detail-company-name" style="font-size:16px">${esc(p.title)}</div>
       <div class="detail-meta" style="margin-top:6px">
@@ -3125,6 +3163,14 @@ function printMeeting() {
   document.getElementById('temp-print-header').remove();
 }
 
+// ===== 案件：詳細を広く表示（PCのみ。一覧を隠して詳細を画面いっぱいに出す） =====
+let prospectWide = false;
+function toggleProspectWide() {
+  prospectWide = !prospectWide;
+  document.getElementById('prospect-two-pane')?.classList.toggle('wide', prospectWide);
+  if (selectedProspectId) selectProspect(selectedProspectId); else renderProspects();
+}
+
 // ===== スマホ：戻るボタン =====
 function spBack(page) {
   if (page === 'companies') {
@@ -3223,19 +3269,16 @@ function setToggleBtn(id, on) {
   btn.classList.toggle('btn-secondary', !on);
 }
 
-function toggleMyProspects() {
-  showMyProspects = !showMyProspects;
-  if (showMyProspects) { showUnassignedProspects = false; setToggleBtn('prospect-unassigned-btn', false); }
-  setToggleBtn('prospect-mine-btn', showMyProspects);
+// 案件一覧の「担当」選択欄：''＝全て／'mine'＝自分の担当／'unassigned'＝担当未設定
+function setProspectAssigneeFilter(v) {
+  showMyProspects = v === 'mine';
+  showUnassignedProspects = v === 'unassigned';
+  const sel = document.getElementById('prospect-assignee-filter');
+  if (sel && sel.value !== v) sel.value = v;
   filterProspects();
 }
-
-function toggleUnassignedProspects() {
-  showUnassignedProspects = !showUnassignedProspects;
-  if (showUnassignedProspects) { showMyProspects = false; setToggleBtn('prospect-mine-btn', false); }
-  setToggleBtn('prospect-unassigned-btn', showUnassignedProspects);
-  filterProspects();
-}
+function toggleMyProspects() { setProspectAssigneeFilter(showMyProspects ? '' : 'mine'); }
+function toggleUnassignedProspects() { setProspectAssigneeFilter(showUnassignedProspects ? '' : 'unassigned'); }
 
 function toggleMyActivities() {
   showMyActivities = !showMyActivities;
